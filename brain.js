@@ -1,5 +1,5 @@
 // ============================================================
-//  逆蝶Brain v10.6 — 纯JavaScript从零实现的神经网络语言模型
+//  逆蝶Brain v10.7 — 纯JavaScript从零实现的神经网络语言模型
 //  无任何第三方依赖，手搓前向传播 + 反向传播 + Adam优化器
 //  v6.0: 位置编码、残差连接、配对训练、标签平滑、余弦退火LR、核采样
 //  v6.1: Xavier初始化、频率惩罚、no-repeat-ngram、模型扩容(48/384/32)、
@@ -32,6 +32,8 @@
 //  v10.5: 4层128维扩容, 下载版自包含HTML, Loss 1.12
 //  v10.6: 生成策略优化 — beam search 4×12, 低温度(0.4), 积极截断,
 //         更强重复惩罚(1.4), noRepeatNgram=3, 95条高质量数据, Loss 0.89
+//  v10.7: 生成策略大幅优化——maxLen 80, temp 0.35, 两句强制停止, endProb 0.5→0.9,
+//         lowConfidence 3, trim 20, 更激进的截断策略, Loss 0.71
 //  v8.2: beam search长度归一化(避免短序列偏好)、
 //        自适应top-p(高置信度时收窄、低置信度时放宽)
 //  v8.3: top-k退火(前期大k增多样性、后期小k增连贯)
@@ -1803,8 +1805,8 @@ export class NiedieBrain {
   generate(prompt, maxLen, temperature) {
     if (!this.trained) return '模型尚未训练，请先点击训练按钮。';
     var C = this.config;
-    temperature = temperature || 0.4;
-    maxLen = maxLen || 150;
+    temperature = temperature || 0.35;
+    maxLen = maxLen || 80;
 
     var genContext = (prompt || '').slice(-60);
     var output = '';
@@ -1896,6 +1898,19 @@ export class NiedieBrain {
         }
       }
 
+      // v10.7: Hard safety check — never generate <pad> or <unk>
+      if (nextId === 0 || nextId === 1) {
+        // Pick the most likely valid token instead
+        var bestValidId = 2, bestValidProb = -1;
+        var fwdProbs = fwd ? fwd.logits : null;
+        if (fwdProbs) {
+          for (var vi = 2; vi < probs.length; vi++) {
+            if (probs[vi] > bestValidProb) { bestValidProb = probs[vi]; bestValidId = vi; }
+          }
+        }
+        nextId = bestValidId;
+      }
+
       var ch = this.idToChar[nextId];
       if (ch === '\n' && output.length > C.minGenLen) {
         break;
@@ -1914,8 +1929,8 @@ export class NiedieBrain {
           lowConfidenceStreak = 0;
         }
       }
-      // v9.0: Early stop if 5+ consecutive low-confidence tokens
-      if (lowConfidenceStreak >= 5 && output.length > C.minGenLen) {
+      // v9.0: Early stop if 3+ consecutive low-confidence tokens (v10.7: lowered from 5 to 3)
+      if (lowConfidenceStreak >= 3 && output.length > C.minGenLen) {
         break;
       }
       
@@ -1955,10 +1970,26 @@ export class NiedieBrain {
         }
       }
       
-      // v10.6: More aggressive sentence ending — stop sooner when we have a complete sentence
+      // v10.7: More aggressive sentence ending — stop sooner when we have a complete sentence
+      // Also force stop after 2 sentences (count ending punctuation)
       if (output.length > C.minGenLen && (output.endsWith('。') || output.endsWith('！') || output.endsWith('？'))) {
-        var endProb = 0.35 + 0.4 * Math.min((output.length - C.minGenLen) / 40, 1.0); // 0.35→0.75
+        // Count sentence endings — force stop after 2 complete sentences
+        var sentEndCount = (output.match(/[。！？]/g) || []).length;
+        if (sentEndCount >= 2) {
+          break;
+        }
+        // v10.7: Higher base probability, faster ramp
+        var endProb = 0.5 + 0.4 * Math.min((output.length - C.minGenLen) / 25, 1.0); // 0.5→0.9
         if (Math.random() < endProb) break;
+      }
+      
+      // v10.7: Comma limit — if too many commas without sentence end, force stop
+      if (output.length > 20) {
+        var commaCount = (output.match(/[，,]/g) || []).length;
+        var periodCount = (output.match(/[。！？]/g) || []).length;
+        if (commaCount >= 3 && periodCount === 0 && output.length > 25) {
+          break;
+        }
       }
     }
 
@@ -2080,8 +2111,8 @@ export class NiedieBrain {
     }
     result = cleaned;
     
-    // v10.6: Lower threshold for trimming to last sentence — encourage shorter responses
-    if (result.length > 35) {
+    // v10.7: Lower threshold for trimming to last sentence — encourage shorter responses
+    if (result.length > 20) {
       var lastEnd = Math.max(result.lastIndexOf('。'), result.lastIndexOf('！'), result.lastIndexOf('？'));
       if (lastEnd > 10) {
         result = result.substring(0, lastEnd + 1);

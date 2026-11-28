@@ -1599,6 +1599,11 @@ export class NiedieBrain {
         adjusted[i] = 0;
         continue;
       }
+      // v10.7: Ban ASCII letters — training data is all Chinese
+      if ((ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z')) {
+        adjusted[i] = 0;
+        continue;
+      }
     }
 
     // No-repeat-ngram: ban tokens that would create a repeated n-gram
@@ -1744,6 +1749,9 @@ export class NiedieBrain {
           var ch = this.idToChar[i];
           if (ch >= '0' && ch <= '9') continue;
           if (ch === '\n') continue;
+          // v10.7: Ban ASCII letters — training data is all Chinese
+          if (ch >= 'A' && ch <= 'Z') continue;
+          if (ch >= 'a' && ch <= 'z') continue;
           if (step < 3 && ch === '：') continue;
           if (probs[i] > 0) {
             var lp = Math.log(probs[i] + 1e-10);
@@ -1807,6 +1815,40 @@ export class NiedieBrain {
     var C = this.config;
     temperature = temperature || 0.35;
     maxLen = maxLen || 80;
+    
+    // v10.7: Best-of-N generation — generate 3 candidates, pick best by coherence
+    var bestOutput = '';
+    var bestScore = -1;
+    var numCandidates = 3;
+    for (var cand = 0; cand < numCandidates; cand++) {
+      var candidate = this._generateSingle(prompt, maxLen, temperature);
+      if (candidate.length < 2) continue;
+      // Score: coherence + clean ending, penalize length and non-Chinese chars
+      var score = this.computeCoherence(candidate) * 5;
+      // Penalty for non-Chinese characters
+      var nonChinese = 0;
+      for (var ci = 0; ci < candidate.length; ci++) {
+        var code = candidate.charCodeAt(ci);
+        if ((code >= 33 && code <= 126) && !(code >= 48 && code <= 57)) nonChinese++;
+      }
+      score -= nonChinese * 0.5;
+      // Prefer 8-30 char outputs
+      if (candidate.length >= 8 && candidate.length <= 30) score += 2;
+      if (candidate.length > 40) score -= 3;
+      if (candidate.length < 4) score -= 5;
+      // Bonus for ending with punctuation
+      var lastCh = candidate[candidate.length - 1];
+      if (lastCh === '。' || lastCh === '！' || lastCh === '？') score += 3;
+      if (score > bestScore) {
+        bestScore = score;
+        bestOutput = candidate;
+      }
+    }
+    return bestOutput || this._generateSingle(prompt, maxLen, temperature);
+  }
+  
+  _generateSingle(prompt, maxLen, temperature) {
+    var C = this.config;
 
     var genContext = (prompt || '').slice(-60);
     var output = '';

@@ -1813,13 +1813,13 @@ export class NiedieBrain {
   generate(prompt, maxLen, temperature) {
     if (!this.trained) return '模型尚未训练，请先点击训练按钮。';
     var C = this.config;
-    temperature = temperature || 0.30;
-    maxLen = maxLen || 60;
+    temperature = temperature || 0.35;
+    maxLen = maxLen || 80;
     
     // v10.7: Best-of-N generation — generate 3 candidates, pick best by coherence
     var bestOutput = '';
     var bestScore = -1;
-    var numCandidates = 5;
+    var numCandidates = 3;
     for (var cand = 0; cand < numCandidates; cand++) {
       var candidate = this._generateSingle(prompt, maxLen, temperature);
       if (candidate.length < 2) continue;

@@ -1831,7 +1831,7 @@ export class NiedieBrain {
       else if (cand === 1) { skipBeam = false; beamLen = 4; candTemp = temperature; }
       else if (cand === 2) { skipBeam = true; beamLen = 0; candTemp = temperature; }
       else if (cand === 3) { skipBeam = false; beamLen = 6; candTemp = temperature; }
-      else { skipBeam = true; beamLen = 0; candTemp = 0.5; }
+      else { skipBeam = true; beamLen = 0; candTemp = 0.3; }
       var candidate = this._generateSingle(prompt, maxLen, candTemp, skipBeam, beamLen);
       if (candidate.length < 2) continue;
       // Score: coherence + clean ending, penalize length and non-Chinese chars
@@ -1845,6 +1845,15 @@ export class NiedieBrain {
       score -= nonChinese * 0.5;
       // v10.9: Penalize single-char-then-period pattern (e.g. "你。")
       if (candidate.length >= 2 && candidate[1] === '。') score -= 10;
+      // v10.10: Greeting echo bonus — if user says 你好, prefer responses starting with 你
+      var promptTail = prompt.slice(-20);
+      if (promptTail.indexOf('你好') >= 0 && candidate[0] === '你') score += 4;
+      if (promptTail.indexOf('你好') >= 0 && candidate.slice(0, 2) === '你好') score += 3;
+      if (promptTail.indexOf('晚安') >= 0 && candidate[0] === '晚') score += 4;
+      if (promptTail.indexOf('早安') >= 0 && candidate[0] === '早') score += 4;
+      if (promptTail.indexOf('早上好') >= 0 && candidate[0] === '早') score += 4;
+      // v10.10: Penalize wrong greeting (你好→早上好)
+      if (promptTail.indexOf('你好') >= 0 && candidate.slice(0, 3) === '早上好') score -= 6;
       // Prefer 8-30 char outputs
       if (candidate.length >= 8 && candidate.length <= 30) score += 2;
       if (candidate.length > 40) score -= 3;
@@ -2005,7 +2014,7 @@ export class NiedieBrain {
           if (output[se] === '。' || output[se] === '！' || output[se] === '？') sentEndCount++;
         }
         if (sentEndCount >= 2 && output.length >= 6) break;
-        if (sentEndCount >= 1 && output.length >= 15) break;
+        if (sentEndCount >= 1 && output.length >= 12) break;
       }
 
       // Update repetition tracking (last 20 chars) — v7.6: expanded from 15 to 20

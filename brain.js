@@ -1980,6 +1980,17 @@ export class NiedieBrain {
       output += ch;
       outputIds.push(nextId);
 
+      // v10.9: Sentence-ending early stop — after 2nd sentence end punctuation, stop
+      // This prevents tail garbage after good responses
+      if (ch === '。' || ch === '！' || ch === '？') {
+        var sentEndCount = 0;
+        for (var se = 0; se < output.length; se++) {
+          if (output[se] === '。' || output[se] === '！' || output[se] === '？') sentEndCount++;
+        }
+        if (sentEndCount >= 2 && output.length >= 6) break;
+        if (sentEndCount >= 1 && output.length >= 15) break;
+      }
+
       // Update repetition tracking (last 20 chars) — v7.6: expanded from 15 to 20
       recentQueue.push(nextId);
       if (recentQueue.length > 30) { // v9.3: expanded from 20 to 30

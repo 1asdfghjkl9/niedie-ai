@@ -1816,12 +1816,23 @@ export class NiedieBrain {
     temperature = temperature || 0.35;
     maxLen = maxLen || 80;
     
-    // v10.7: Best-of-N generation — generate 3 candidates, pick best by coherence
+    // v10.9: Diverse best-of-N — mix beam search lengths and temperature sampling
     var bestOutput = '';
     var bestScore = -1;
-    var numCandidates = 3;
+    var numCandidates = 5;
     for (var cand = 0; cand < numCandidates; cand++) {
-      var candidate = this._generateSingle(prompt, maxLen, temperature);
+      // Candidate 0: long beam (stable but may hit "你。" pattern)
+      // Candidate 1: short beam 4 + temp (different prefix like "早上好")
+      // Candidate 2: pure temperature sampling (diverse)
+      // Candidate 3: medium beam 6 + temp (another stable prefix)
+      // Candidate 4: pure temp 0.5 (more diverse)
+      var skipBeam, beamLen, candTemp;
+      if (cand === 0) { skipBeam = false; beamLen = 12; candTemp = temperature; }
+      else if (cand === 1) { skipBeam = false; beamLen = 4; candTemp = temperature; }
+      else if (cand === 2) { skipBeam = true; beamLen = 0; candTemp = temperature; }
+      else if (cand === 3) { skipBeam = false; beamLen = 6; candTemp = temperature; }
+      else { skipBeam = true; beamLen = 0; candTemp = 0.5; }
+      var candidate = this._generateSingle(prompt, maxLen, candTemp, skipBeam, beamLen);
       if (candidate.length < 2) continue;
       // Score: coherence + clean ending, penalize length and non-Chinese chars
       var score = this.computeCoherence(candidate) * 5;
@@ -1832,10 +1843,12 @@ export class NiedieBrain {
         if ((code >= 33 && code <= 126) && !(code >= 48 && code <= 57)) nonChinese++;
       }
       score -= nonChinese * 0.5;
+      // v10.9: Penalize single-char-then-period pattern (e.g. "你。")
+      if (candidate.length >= 2 && candidate[1] === '。') score -= 10;
       // Prefer 8-30 char outputs
       if (candidate.length >= 8 && candidate.length <= 30) score += 2;
       if (candidate.length > 40) score -= 3;
-      if (candidate.length > 50) score -= 5; // v10.8: stronger tail garbage penalty
+      if (candidate.length > 50) score -= 5;
       if (candidate.length < 4) score -= 5;
       // Bonus for ending with punctuation
       var lastCh = candidate[candidate.length - 1];
@@ -1848,7 +1861,7 @@ export class NiedieBrain {
     return bestOutput || this._generateSingle(prompt, maxLen, temperature);
   }
   
-  _generateSingle(prompt, maxLen, temperature) {
+  _generateSingle(prompt, maxLen, temperature, skipBeam, beamLen) {
     var C = this.config;
 
     var genContext = (prompt || '').slice(-60);
@@ -1863,15 +1876,19 @@ export class NiedieBrain {
     var confidenceHistory = [];
     var lowConfidenceStreak = 0;
 
-    // v8.1: Beam search for stable prefix
-    var beamResult = this.beamSearch(genContext, 4, 12); // v10.6: expanded from 3×8 to 4×12
-    var beamIds = beamResult.ids;
+    // v8.1: Beam search for stable prefix (v10.9: configurable)
+    var beamIds = [];
+    if (!skipBeam) {
+      var beamResult = this.beamSearch(genContext, 4, beamLen || 12);
+      beamIds = beamResult.ids;
+    }
 
     for (var t = 0; t < maxLen; t++) {
       var nextId;
       
-      // v8.1: Beam search for first 5 tokens, then temperature sampling
-      if (t < 12 && beamIds[t] !== undefined) { // v10.6: extended from 8 to 12
+      // v8.1: Beam search for first tokens, then temperature sampling (v10.9: respect beamLen)
+      var beamLimit = beamLen || 12;
+      if (t < beamLimit && beamIds[t] !== undefined) {
         // Beam search already done before the loop; use pre-computed ids
         nextId = beamIds[t];
       } else {
@@ -1960,7 +1977,7 @@ export class NiedieBrain {
       }
       
       // v9.0: Track confidence for early stopping
-      var usedBeam = (t < 12 && beamIds[t] !== undefined); // v10.6: extended from 8 to 12
+      var usedBeam = (t < beamLimit && beamIds[t] !== undefined);
       if (usedBeam) {
         confidenceHistory.push(0.5); // default for beam search tokens
         lowConfidenceStreak = 0;

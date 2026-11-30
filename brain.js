@@ -1753,6 +1753,8 @@ export class NiedieBrain {
           if (ch >= 'A' && ch <= 'Z') continue;
           if (ch >= 'a' && ch <= 'z') continue;
           if (step < 3 && ch === '：') continue;
+          // v10.10: Prevent single-char-then-period (e.g. "你。") in beam search
+          if (step === 1 && beam.ids.length === 1 && (ch === '。' || ch === '！' || ch === '？')) continue;
           if (probs[i] > 0) {
             var lp = Math.log(probs[i] + 1e-10);
             // v8.7: Diversity penalty — reduce logProb for tokens already chosen by previous beams
@@ -1844,7 +1846,7 @@ export class NiedieBrain {
       }
       score -= nonChinese * 0.5;
       // v10.9: Penalize single-char-then-period pattern (e.g. "你。")
-      if (candidate.length >= 2 && candidate[1] === '。') score -= 10;
+      if (candidate.length >= 2 && candidate[1] === '。') score -= 20;
       // v10.10: Greeting echo bonus — if user says 你好, prefer responses starting with 你
       var promptTail = prompt.slice(-20);
       if (promptTail.indexOf('你好') >= 0 && candidate[0] === '你') score += 4;
@@ -1853,7 +1855,7 @@ export class NiedieBrain {
       if (promptTail.indexOf('早安') >= 0 && candidate[0] === '早') score += 4;
       if (promptTail.indexOf('早上好') >= 0 && candidate[0] === '早') score += 4;
       // v10.10: Penalize wrong greeting (你好→早上好)
-      if (promptTail.indexOf('你好') >= 0 && candidate.slice(0, 3) === '早上好') score -= 6;
+      if (promptTail.indexOf('你好') >= 0 && candidate.slice(0, 3) === '早上好') score -= 10;
       // Prefer 8-30 char outputs
       if (candidate.length >= 8 && candidate.length <= 30) score += 2;
       if (candidate.length > 40) score -= 3;

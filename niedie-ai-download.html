@@ -1868,7 +1868,7 @@ class NiedieBrain {
     if (!this.trained) return '模型尚未训练，请先点击训练按钮。';
     var C = this.config;
     temperature = temperature || 0.35;
-    maxLen = maxLen || 80;
+    maxLen = maxLen || 40;
     
     // v10.9: Diverse best-of-N — mix beam search lengths and temperature sampling
     var bestOutput = '';
@@ -1908,10 +1908,10 @@ class NiedieBrain {
       if (promptTail.indexOf('早上好') >= 0 && candidate[0] === '早') score += 4;
       // v10.10: Penalize wrong greeting (你好→早上好)
       if (promptTail.indexOf('你好') >= 0 && candidate.slice(0, 3) === '早上好') score -= 10;
-      // Prefer 8-30 char outputs
-      if (candidate.length >= 8 && candidate.length <= 30) score += 2;
-      if (candidate.length > 40) score -= 3;
-      if (candidate.length > 50) score -= 5;
+      // Prefer 6-25 char outputs
+      if (candidate.length >= 6 && candidate.length <= 25) score += 3;
+      if (candidate.length > 30) score -= 5;
+      if (candidate.length > 40) score -= 8;
       if (candidate.length < 4) score -= 5;
       // Bonus for ending with punctuation
       var lastCh = candidate[candidate.length - 1];
@@ -2068,7 +2068,7 @@ class NiedieBrain {
           if (output[se] === '。' || output[se] === '！' || output[se] === '？') sentEndCount++;
         }
         if (sentEndCount >= 2 && output.length >= 6) break;
-        if (sentEndCount >= 1 && output.length >= 12) break;
+        if (sentEndCount >= 1 && output.length >= 6) break;
       }
 
       // Update repetition tracking (last 20 chars) — v7.6: expanded from 15 to 20

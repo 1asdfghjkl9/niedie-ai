@@ -1275,7 +1275,7 @@
 
         if (resp.ok) {
           var data = await resp.json();
-          addMessage('assistant', '🔍 识别结果：\n\n' + (data.description || data.text || '未能识别'), CREDITS_CONFIG.visionCost, imageDataUrl);
+          addMessage('assistant', '🔍 识别结果：\n\n' + (data.result || data.description || data.text || '未能识别'), CREDITS_CONFIG.visionCost, imageDataUrl);
         } else {
           addMessage('assistant', '⚠️ 图片识别服务不可用。建议在本地启动 server.js 并配置 OPENAI_API_KEY 获得图片识别功能。\n\n图片已保存，你可以描述图片内容让我帮忙分析。', CREDITS_CONFIG.visionCost, imageDataUrl);
         }

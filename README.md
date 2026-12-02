@@ -35,6 +35,8 @@ node server.js
 ```
 访问 http://localhost:3000
 
+> 需要 Node.js 18+（使用了内置的全局 `fetch` 和 Web Streams API）。
+
 ## 🛠 技术栈
 - 前端：单 HTML 文件（内联 CSS + JS）
 - AI引擎：WebLLM (@mlc-ai/web-llm)

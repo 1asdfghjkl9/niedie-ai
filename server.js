@@ -16,6 +16,7 @@ const http = require("http");
 const https = require("https");
 const fs = require("fs");
 const path = require("path");
+const net = require("net");
 const { URL } = require("url");
 
 const PORT = process.env.PORT || 3000;
@@ -250,6 +251,45 @@ async function callLLM(message, history, apiKey, apiBase, model, res) {
 }
 
 // ============================================================
+//  SSRF protection - detect internal / metadata addresses
+// ============================================================
+function isBlockedHost(hostname) {
+  if (!hostname) return true;
+  const h = hostname.toLowerCase().trim().replace(/^\[|\]$/g, "");
+
+  // Cloud metadata hostnames
+  if (
+    h === "metadata.google.internal" ||
+    h.endsWith(".metadata.google.internal") ||
+    h === "metadata.tencentyun.com" ||
+    h === "metadata.aliyuncs.com"
+  ) {
+    return true;
+  }
+
+  // IPv4 literals
+  if (net.isIPv4(h)) {
+    const p = h.split(".").map(Number);
+    const a = p[0], b = p[1], c = p[2];
+    if (a === 0 || a === 10 || a === 127) return true;        // 0/8, 10/8, loopback
+    if (a === 169 && b === 254) return true;                  // link-local (cloud metadata)
+    if (a === 172 && b >= 16 && b <= 31) return true;         // 172.16/12
+    if (a === 192 && b === 168) return true;                  // 192.168/16
+    if (a === 100 && b >= 64 && b <= 127) return true;        // CGNAT 100.64/10
+    if (a === 192 && b === 0 && c === 0) return true;         // 192.0.0/24
+    if (a === 198 && (b === 18 || b === 19)) return true;     // benchmark 198.18/15
+    return false;                                             // public IPv4
+  }
+
+  // IPv6 literals (including ::ffff:x IPv4-mapped) — reject by default
+  if (net.isIPv6(h)) return true;
+
+  // Hostnames
+  if (h === "localhost") return true;
+  return false;
+}
+
+// ============================================================
 //  Crawl webpage - fetch URL and extract text content
 // ============================================================
 function crawlUrl(targetUrl) {
@@ -263,6 +303,10 @@ function crawlUrl(targetUrl) {
 
     if (!parsedUrl.protocol || (parsedUrl.protocol !== "http:" && parsedUrl.protocol !== "https:")) {
       return reject(new Error("仅支持 http 和 https 协议"));
+    }
+
+    if (isBlockedHost(parsedUrl.hostname)) {
+      return reject(new Error("出于安全考虑，不允许访问内网或元数据地址"));
     }
 
     const lib = parsedUrl.protocol === "https:" ? https : http;
@@ -604,12 +648,9 @@ const server = http.createServer(async (req, res) => {
       // Prevent internal network access (SSRF protection)
       try {
         const parsed = new URL(targetUrl);
-        const hostname = parsed.hostname;
-        if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "0.0.0.0" ||
-            hostname.startsWith("192.168.") || hostname.startsWith("10.") ||
-            hostname.startsWith("172.16.") || hostname === "::1") {
+        if (isBlockedHost(parsed.hostname)) {
           res.writeHead(403, { "Content-Type": "application/json" });
-          res.end(JSON.stringify({ error: "出于安全考虑，不允许访问内网地址" }));
+          res.end(JSON.stringify({ error: "出于安全考虑，不允许访问内网或元数据地址" }));
           return;
         }
       } catch {

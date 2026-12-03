@@ -357,10 +357,10 @@
           <option value="Phi-3.5-mini-instruct-q4f16_1-MLC">Phi 3.5 mini (2.1GB·推理强)</option>
           <option value="gemma-2-2b-it-q4f16_1-MLC">Gemma 2 2B (1.44GB·Google)</option>
           <option value="rule-based">规则模式（无需GPU）</option>
-          <option value="brain">🧠 手搓AI v10.7 (纯JS神经网络·4层Transformer+4头注意力·4400+训练数据)</option>
+          <option value="brain">🧠 泥巴大模型 v10.7 (纯JS神经网络·4层Transformer+4头注意力·4400+训练数据)</option>
         </select>
-        <div class="model-info" id="modelInfo">首次加载需下载模型，之后缓存。手搓AI需训练后使用</div>
-        <!-- 手搓AI训练面板 -->
+        <div class="model-info" id="modelInfo">首次加载需下载模型，之后缓存。泥巴大模型需训练后使用</div>
+        <!-- 泥巴大模型训练面板 -->
         <div id="brainPanel" style="display:none;margin-top:8px;">
           <button class="credits-btn checkin-btn" id="trainBtn" style="width:100%;margin-bottom:6px;" onclick="startBrainTraining()">🔁 重新训练（可选）</button>
           <div id="trainProgress" style="font-size:11px;color:var(--text-muted);"></div>
@@ -529,7 +529,7 @@
     var webgpuSupported = false;
     var webgpuChecked = false;
 
-    // ===== 手搓AI State =====
+    // ===== 泥巴大模型 State =====
     var brain = null;
     var brainTraining = false;
     var BRAIN_KEY = 'niedie-brain-weights';
@@ -720,7 +720,7 @@
         if (brain && brain.trained) {
           modelLoaded = true;
           engine = null;
-          updateStatusBadge('online', '手搓AI就绪');
+          updateStatusBadge('online', '泥巴大模型就绪');
         } else {
           modelLoaded = false;
           engine = null;
@@ -784,11 +784,11 @@
         var errMsg = err.message || '未知错误';
         var tip = '模型加载失败';
         if (errMsg.includes('CDN') || errMsg.includes('加载失败')) {
-          tip = '⚠️ WebLLM库加载失败\n可能原因：网络无法访问CDN（需科学上网）\n建议：使用规则模式或手搓AI';
+          tip = '⚠️ WebLLM库加载失败\n可能原因：网络无法访问CDN（需科学上网）\n建议：使用规则模式或泥巴大模型';
         } else if (errMsg.includes('WebGPU') || errMsg.includes('gpu')) {
-          tip = '⚠️ 浏览器不支持WebGPU\n请使用Chrome 113+或Edge 113+\n建议：使用规则模式或手搓AI';
+          tip = '⚠️ 浏览器不支持WebGPU\n请使用Chrome 113+或Edge 113+\n建议：使用规则模式或泥巴大模型';
         } else if (errMsg.includes('fetch') || errMsg.includes('network')) {
-          tip = '⚠️ 模型文件下载失败\n模型文件存储在HuggingFace，国内可能无法访问\n建议：使用规则模式或手搓AI';
+          tip = '⚠️ 模型文件下载失败\n模型文件存储在HuggingFace，国内可能无法访问\n建议：使用规则模式或泥巴大模型';
         } else {
           tip = '模型加载失败: ' + errMsg + '\n已切换到规则模式';
         }
@@ -836,7 +836,7 @@
       loadModel(newModel);
     }
 
-    // ===== 手搓AI Functions =====
+    // ===== 泥巴大模型 Functions =====
     async function initBrain() {
       if (!brain) {
         var BrainClass = await ensureBrain();
@@ -848,7 +848,7 @@
           updateTrainUI('✅ 预训练模型已就绪，可直接对话！');
           document.getElementById('trainBtn').textContent = '🔁 重新训练（可选）';
           modelLoaded = true;
-          updateStatusBadge('online', '手搓AI就绪');
+          updateStatusBadge('online', '泥巴大模型就绪');
           return;
         }
         // 尝试加载用户之前训练保存的权重
@@ -859,7 +859,7 @@
               updateTrainUI('✅ 已加载训练好的模型');
               document.getElementById('trainBtn').textContent = '🔁 重新训练';
               modelLoaded = true;
-              updateStatusBadge('online', '手搓AI就绪');
+              updateStatusBadge('online', '泥巴大模型就绪');
               return;
             }
           } else {
@@ -867,7 +867,7 @@
               updateTrainUI('✅ 已加载训练好的模型');
               document.getElementById('trainBtn').textContent = '🔁 重新训练';
               modelLoaded = true;
-              updateStatusBadge('online', '手搓AI就绪');
+              updateStatusBadge('online', '泥巴大模型就绪');
               return;
             }
           }
@@ -878,7 +878,7 @@
         updateTrainUI('✅ 模型已就绪，可直接对话！');
         document.getElementById('trainBtn').textContent = '🔁 重新训练（可选）';
         modelLoaded = true;
-        updateStatusBadge('online', '手搓AI就绪');
+        updateStatusBadge('online', '泥巴大模型就绪');
       } else {
         updateTrainUI('点击上方按钮开始训练');
       }
@@ -919,7 +919,7 @@
       updateTrainUI('训练完成 ✓ 可以开始对话了！');
       showCreditsToast('神经网络训练完成！', false);
       modelLoaded = true;
-      updateStatusBadge('online', '手搓AI就绪');
+      updateStatusBadge('online', '泥巴大模型就绪');
     }
 
     function updateTrainUI(msg) {

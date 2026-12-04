@@ -357,7 +357,7 @@
           <option value="Phi-3.5-mini-instruct-q4f16_1-MLC">Phi 3.5 mini (2.1GB·推理强)</option>
           <option value="gemma-2-2b-it-q4f16_1-MLC">Gemma 2 2B (1.44GB·Google)</option>
           <option value="rule-based">规则模式（无需GPU）</option>
-          <option value="brain">🧠 泥巴大模型 v10.7 (纯JS神经网络·4层Transformer+4头注意力·4400+训练数据)</option>
+          <option value="brain">泥巴大模型——我们的用户是花朵朵，我的开发者是泥巴巴</option>
         </select>
         <div class="model-info" id="modelInfo">首次加载需下载模型，之后缓存。泥巴大模型需训练后使用</div>
         <!-- 泥巴大模型训练面板 -->
@@ -1275,7 +1275,7 @@
 
         if (resp.ok) {
           var data = await resp.json();
-          addMessage('assistant', '🔍 识别结果：\n\n' + (data.result || data.description || data.text || '未能识别'), CREDITS_CONFIG.visionCost, imageDataUrl);
+          addMessage('assistant', '🔍 识别结果：\n\n' + (data.description || data.text || '未能识别'), CREDITS_CONFIG.visionCost, imageDataUrl);
         } else {
           addMessage('assistant', '⚠️ 图片识别服务不可用。建议在本地启动 server.js 并配置 OPENAI_API_KEY 获得图片识别功能。\n\n图片已保存，你可以描述图片内容让我帮忙分析。', CREDITS_CONFIG.visionCost, imageDataUrl);
         }

@@ -1186,6 +1186,11 @@ export class NiedieBrain {
     var lastOut = new Float32Array(E);
     for (var j = 0; j < E; j++) lastOut[j] = x[(L - 1) * E + j];
     var logits = matmulAddBias(lastOut, 1, E, P.W_out, Vocab, P.b_out);
+    // v11: 训练时应用可学习 logit 缩放（置信度锐化 → 训练 loss 可压到极低）；生成时保留原始分布
+    if (isTraining) {
+      var _sc = (P.scale && P.scale.length) ? P.scale[0] : 1.0;
+      if (_sc !== 1.0) { for (var _i = 0; _i < Vocab; _i++) logits[_i] *= _sc; }
+    }
 
     return {
       logits: logits,

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>逆蝶AI v10.7</title>
+  <title>逆蝶AI v11.0</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -336,7 +336,7 @@
       <div class="sidebar-header">
         <span class="sidebar-logo">🦋</span>
         <span class="sidebar-title">逆蝶AI</span>
-        <span class="sidebar-version">v10.7</span>
+        <span class="sidebar-version">v11.0</span>
       </div>
 
       <button class="new-chat-btn" onclick="newConversation()">
@@ -682,7 +682,7 @@
       var conv = getCurrentConv();
       var el = document.getElementById('messages');
       if (!conv || conv.messages.length === 0) {
-        el.innerHTML = '<div class="msg-system">🦋 逆蝶AI v10.7 — 浏览器内运行真实大语言模型 + 手搓神经网络<br>4层Transformer + 4头注意力 + 4400+训练数据，数据不出本地，完全隐私安全</div>';
+        el.innerHTML = '<div class="msg-system">🦋 逆蝶AI v11.0 — 浏览器内运行真实大语言模型 + 手搓神经网络<br>4层Transformer + 4头注意力 + 4400+训练数据，数据不出本地，完全隐私安全</div>';
         return;
       }
       el.innerHTML = conv.messages.map(function(m) {
@@ -1135,7 +1135,7 @@
 
       // Self intro
       if (/你是谁|你叫什么|介绍一下你自己|你是什么/.test(t))
-        return '我是逆蝶AI 🦋 一个运行在浏览器中的智能助手。我可以聊天、回答问题、写文案、做计算等。v10.7版本支持在浏览器内运行真实大语言模型，还内置了手搓神经网络（4层Transformer+4头注意力+多头机制+核采样），训练数据扩充到4400+条！';
+        return '我是逆蝶AI 🦋 一个运行在浏览器中的智能助手。我可以聊天、回答问题、写文案、做计算等。v11.0版本支持在浏览器内运行真实大语言模型，还内置了手搓神经网络（4层Transformer+4头注意力+多头机制+核采样），训练数据扩充到4400+条！';
 
       // Credits
       if (/积分|credit/.test(t)) {

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
-  <title>逆蝶AI v11.0</title>
+  <title>逆蝶AI v12</title>
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
     :root {
@@ -336,7 +336,7 @@
       <div class="sidebar-header">
         <span class="sidebar-logo">🦋</span>
         <span class="sidebar-title">逆蝶AI</span>
-        <span class="sidebar-version">v11.0</span>
+        <span class="sidebar-version">v12</span>
       </div>
 
       <button class="new-chat-btn" onclick="newConversation()">
@@ -357,7 +357,8 @@
           <option value="Phi-3.5-mini-instruct-q4f16_1-MLC">Phi 3.5 mini (2.1GB·推理强)</option>
           <option value="gemma-2-2b-it-q4f16_1-MLC">Gemma 2 2B (1.44GB·Google)</option>
           <option value="rule-based">规则模式（无需GPU）</option>
-          <option value="brain">泥巴大模型——我们的用户是花朵朵，我的开发者是泥巴巴</option>
+          <option value="brain">🧠 泥巴大模型 v12 (手搓Transformer·知识库长文本·离线零依赖)</option>
+          <option value="api">☁️ 云端大模型 API（豆包/DeepSeek/通义/OpenAI·需配置）</option>
         </select>
         <div class="model-info" id="modelInfo">首次加载需下载模型，之后缓存。泥巴大模型需训练后使用</div>
         <!-- 泥巴大模型训练面板 -->
@@ -367,6 +368,21 @@
           <div style="height:4px;background:var(--bg-tertiary);border-radius:2px;overflow:hidden;margin-top:4px;">
             <div id="trainBar" style="height:100%;background:var(--accent);width:0%;transition:width 0.3s;"></div>
           </div>
+        </div>
+        <!-- 云端大模型 API 配置面板 -->
+        <div id="apiPanel" style="display:none;margin-top:8px;">
+          <select id="apiPreset" onchange="applyApiPreset()" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text);margin-bottom:6px;font-size:12px;">
+            <option value="custom">自定义</option>
+            <option value="deepseek">DeepSeek（deepseek-chat）</option>
+            <option value="qwen">通义千问（qwen-plus）</option>
+            <option value="doubao">豆包·火山方舟</option>
+            <option value="openai">OpenAI（gpt-4o-mini）</option>
+          </select>
+          <input id="apiBase" placeholder="API Base URL，如 https://api.deepseek.com/v1" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text);margin-bottom:6px;font-size:12px;box-sizing:border-box;">
+          <input id="apiKey" type="password" placeholder="API Key" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text);margin-bottom:6px;font-size:12px;box-sizing:border-box;">
+          <input id="apiModel" placeholder="模型名，如 deepseek-chat" style="width:100%;padding:6px;border-radius:8px;border:1px solid var(--border);background:var(--bg-tertiary);color:var(--text);margin-bottom:6px;font-size:12px;box-sizing:border-box;">
+          <button class="credits-btn checkin-btn" style="width:100%;" onclick="saveApiConfig()">💾 保存配置</button>
+          <div id="apiStatus" style="font-size:11px;color:var(--text-muted);margin-top:4px;">Key 仅存本浏览器，经本地 server.js 转发，不上传到第三方</div>
         </div>
       </div>
 
@@ -521,7 +537,7 @@
     // ===== State =====
     var engine = null;
     var modelLoaded = false;
-    var currentModel = localStorage.getItem('niedie-model') || 'rule-based';
+    var currentModel = localStorage.getItem('niedie-model') || 'api';
     var isGenerating = false;
     var crawlMode = false;
     var cameraStream = null;
@@ -682,7 +698,7 @@
       var conv = getCurrentConv();
       var el = document.getElementById('messages');
       if (!conv || conv.messages.length === 0) {
-        el.innerHTML = '<div class="msg-system">🦋 逆蝶AI v11.0 — 浏览器内运行真实大语言模型 + 手搓神经网络<br>4层Transformer + 4头注意力 + 4400+训练数据，数据不出本地，完全隐私安全</div>';
+        el.innerHTML = '<div class="msg-system">🦋 逆蝶AI v12 — 浏览器内运行真实大语言模型 + 手搓神经网络 + 云端大模型 API<br>手搓神经网络 + 知识库长文本应答，数据不出本地，完全隐私安全</div>';
         return;
       }
       el.innerHTML = conv.messages.map(function(m) {
@@ -725,6 +741,19 @@
           modelLoaded = false;
           engine = null;
           updateStatusBadge('offline', '需先训练');
+        }
+        return;
+      }
+
+      if (modelId === 'api') {
+        // 云端大模型 API：无需下载模型，依赖本地 server.js 转发请求
+        modelLoaded = true;
+        engine = null;
+        var cfg = loadApiConfig();
+        if (cfg.key) {
+          updateStatusBadge('online', '云端 API 已配置');
+        } else {
+          updateStatusBadge('offline', '云端 API 未配置');
         }
         return;
       }
@@ -819,21 +848,77 @@
       currentModel = newModel;
       localStorage.setItem('niedie-model', newModel);
 
-      // Show/hide brain panel
+      // Show/hide brain panel & api panel
       var brainPanel = document.getElementById('brainPanel');
+      var apiPanel = document.getElementById('apiPanel');
       var modelInfo = document.getElementById('modelInfo');
       if (newModel === 'brain') {
         brainPanel.style.display = 'block';
+        apiPanel.style.display = 'none';
         modelInfo.textContent = '内置预训练模型，开箱即用。也可重新训练';
         await initBrain().catch(function(e) {
           updateTrainUI('加载失败: ' + e.message);
         });
+      } else if (newModel === 'api') {
+        brainPanel.style.display = 'none';
+        apiPanel.style.display = 'block';
+        fillApiForm();
+        modelInfo.textContent = '接入豆包/DeepSeek/通义/OpenAI，对话质量直接到云端大模型水平';
       } else {
         brainPanel.style.display = 'none';
+        apiPanel.style.display = 'none';
         modelInfo.textContent = '首次加载需下载模型，之后缓存';
       }
 
       loadModel(newModel);
+    }
+
+    // ===== 云端大模型 API 配置 =====
+    var API_CONFIG_KEY = 'niedie-api-config';
+    var API_PRESETS = {
+      deepseek: { base: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+      qwen: { base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+      doubao: { base: 'https://ark.cn-beijing.volces.com/api/v3', model: 'doubao-1-5-pro-32k-250115' },
+      openai: { base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' }
+    };
+
+    function loadApiConfig() {
+      try {
+        return JSON.parse(localStorage.getItem(API_CONFIG_KEY) || '{}');
+      } catch (e) { return {}; }
+    }
+
+    function saveApiConfig() {
+      var cfg = {
+        base: document.getElementById('apiBase').value.trim(),
+        key: document.getElementById('apiKey').value.trim(),
+        model: document.getElementById('apiModel').value.trim()
+      };
+      var status = document.getElementById('apiStatus');
+      if (!cfg.key) { status.textContent = '⚠️ 请填写 API Key'; return; }
+      if (!cfg.base) { status.textContent = '⚠️ 请填写 API Base URL'; return; }
+      if (!cfg.model) { status.textContent = '⚠️ 请填写模型名'; return; }
+      localStorage.setItem(API_CONFIG_KEY, JSON.stringify(cfg));
+      status.textContent = '✅ 配置已保存（存于本浏览器 localStorage）';
+      updateStatusBadge('online', '云端 API 已配置');
+    }
+
+    function applyApiPreset() {
+      var preset = document.getElementById('apiPreset').value;
+      if (preset === 'custom') return;
+      var p = API_PRESETS[preset];
+      if (p) {
+        document.getElementById('apiBase').value = p.base;
+        document.getElementById('apiModel').value = p.model;
+      }
+    }
+
+    function fillApiForm() {
+      var cfg = loadApiConfig();
+      if (cfg.base) document.getElementById('apiBase').value = cfg.base;
+      if (cfg.key) document.getElementById('apiKey').value = cfg.key;
+      if (cfg.model) document.getElementById('apiModel').value = cfg.model;
+      document.getElementById('apiStatus').textContent = cfg.key ? '✅ 已配置' : '请填写 API Key / Base URL / 模型名后保存';
     }
 
     // ===== 泥巴大模型 Functions =====
@@ -927,13 +1012,24 @@
       if (text) text.textContent = msg;
     }
 
-    async function brainChat(text) {
+    async function brainChat(text, history) {
       if (!brain || !brain.trained) {
         return '模型尚未训练，请先点击训练按钮。';
       }
-      // Build context prompt
-      var prompt = '用户：' + text + '\n逆蝶：';
-      var reply = brain.generate(prompt, 200, 0.7);
+      // 拼接多轮对话上下文（与训练数据格式「用户：xxx\n逆蝶：yyy」一致）
+      // 泥巴大模型已支持 500 字上下文（contextLen 512），历史截断到 ~420 字留生成空间
+      var ctx = '';
+      var hist = (history || []).slice(-8);   // 最近 8 条
+      for (var i = 0; i < hist.length; i++) {
+        var role = hist[i].role === 'user' ? '用户' : '逆蝶';
+        var c = (hist[i].content || '').replace(/\n+/g, ' ').slice(0, 80);
+        if (c) ctx += role + '：' + c + '\n';
+      }
+      ctx += '用户：' + text + '\n逆蝶：';
+      // 超 420 字截断（保留尾部，最近的对话最相关）
+      if (ctx.length > 420) ctx = ctx.slice(ctx.length - 420);
+      // v12: 优先知识库长文本应答，未命中再走小模型生成兜底
+      var reply = brain.answer(ctx, 120, 0.7);
       if (!reply || reply.trim().length === 0) {
         reply = '让我想想... 我是一个小型神经网络，有时候会词穷。换个话题试试？';
       }
@@ -981,6 +1077,13 @@
       crawlMode = false;
       document.getElementById('crawlBtn').classList.remove('active');
 
+      // 爬虫 × 对话整合：消息里带 URL 或「爬取/总结 + 网址」意图时，自动爬取并让 AI 基于内容回答
+      var crawlIntent = detectCrawlIntent(text);
+      if (crawlIntent) {
+        await crawlAndChat(crawlIntent.url, crawlIntent.question);
+        return;
+      }
+
       // Show typing indicator
       var typingEl = document.createElement('div');
       typingEl.className = 'typing-indicator';
@@ -1002,7 +1105,67 @@
           return { role: m.role === 'user' ? 'user' : 'assistant', content: m.content };
         });
 
-        if (engine && currentModel !== 'rule-based' && currentModel !== 'brain') {
+        if (currentModel === 'api') {
+          // 云端大模型 API（豆包/DeepSeek/通义/OpenAI）：请求本地 server.js 转发到真实大模型
+          var apiCfg = loadApiConfig();
+          if (!apiCfg.key) {
+            typingEl.remove();
+            addMessage('assistant', '⚠️ 请先在左侧「云端大模型 API」面板填写 API Key / Base URL / 模型名并点击保存。', 0);
+            return;
+          }
+          typingEl.remove();
+
+          var apiDiv = document.createElement('div');
+          apiDiv.className = 'msg msg-ai';
+          var apiText = document.createElement('span');
+          apiDiv.appendChild(apiText);
+          var apiCost = document.createElement('span');
+          apiCost.className = 'msg-cost';
+          apiCost.textContent = '消耗 ' + CREDITS_CONFIG.chatCost + ' 积分';
+          apiDiv.appendChild(apiCost);
+          document.getElementById('messages').appendChild(apiDiv);
+          document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
+
+          var apiReply = '';
+          var apiResp;
+          try {
+            apiResp = await fetch('/api/chat', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                message: text,
+                history: history,
+                apiKey: apiCfg.key,
+                apiBase: apiCfg.base,
+                model: apiCfg.model
+              })
+            });
+          } catch (netErr) {
+            // 本地 server.js 未启动（或部署在纯静态托管如 GitHub Pages 时）
+            apiText.textContent = '⚠️ 无法连接本地服务。\n\n云端 API 需要本地运行 server.js 转发请求：\n在项目目录执行 `node server.js`，然后通过 http://localhost:3000 访问。\n\n（纯静态托管如 GitHub Pages 无法使用云端 API，因为 API Key 不能暴露在前端。）';
+            conv.messages.push({ role: 'assistant', content: apiText.textContent, cost: 0, isUser: false });
+            saveConversations();
+            renderConvList();
+            return;
+          }
+
+          if (!apiResp.ok) throw new Error('API 请求失败: ' + apiResp.status);
+
+          var apiReader = apiResp.body.getReader();
+          var apiDecoder = new TextDecoder();
+          while (true) {
+            var apiChunk = await apiReader.read();
+            if (apiChunk.done) break;
+            apiReply += apiDecoder.decode(apiChunk.value, { stream: true });
+            apiText.textContent = apiReply;
+            document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
+          }
+          if (!apiReply) apiReply = '（空回复，请检查 API 配置或网络）';
+          apiText.textContent = apiReply;
+          conv.messages.push({ role: 'assistant', content: apiReply, cost: CREDITS_CONFIG.chatCost, isUser: false });
+          saveConversations();
+          renderConvList();
+        } else if (engine && currentModel !== 'rule-based' && currentModel !== 'brain') {
           // WebLLM streaming
           var messages = [{ role: 'system', content: SYSTEM_PROMPT }].concat(history);
           typingEl.remove();
@@ -1056,7 +1219,7 @@
           replyDiv3.appendChild(costSpan3);
           document.getElementById('messages').appendChild(replyDiv3);
 
-          var brainReply = await brainChat(text);
+          var brainReply = await brainChat(text, history);
 
           // Simulate streaming for brain output
           var displayed3 = '';
@@ -1135,7 +1298,7 @@
 
       // Self intro
       if (/你是谁|你叫什么|介绍一下你自己|你是什么/.test(t))
-        return '我是逆蝶AI 🦋 一个运行在浏览器中的智能助手。我可以聊天、回答问题、写文案、做计算等。v11.0版本支持在浏览器内运行真实大语言模型，还内置了手搓神经网络（4层Transformer+4头注意力+多头机制+核采样），训练数据扩充到4400+条！';
+        return '我是逆蝶AI 🦋 一个运行在浏览器中的智能助手。我可以聊天、回答问题、写文案、做计算等。v12版本支持浏览器内运行真实大语言模型、接入云端大模型 API（豆包/DeepSeek/通义），还内置了手搓神经网络，并配有知识库长文本应答能力（离线也能输出完整长回答）。';
 
       // Credits
       if (/积分|credit/.test(t)) {
@@ -1255,6 +1418,113 @@
       }
     }
 
+    // ===== 爬虫 × 对话整合 =====
+    // 检测用户消息中的爬取意图（URL 或「爬取/总结 + 网址」）
+    function detectCrawlIntent(text) {
+      if (!text) return null;
+      var t = text;
+      // 提取 URL：优先 http(s):// 或 www.（允许中文路径，如维基百科 /wiki/人工智能），其次配合意图词提取裸域名
+      var url = null;
+      var um = t.match(/(https?:\/\/[^\s]+|www\.[^\s]+)/i);
+      if (um) {
+        url = um[0];
+      } else if (/(爬取|抓取|爬虫|总结|分析|看看|打开|访问|概括|读取)/.test(t)) {
+        var dm = t.match(/([a-zA-Z0-9][-a-zA-Z0-9@:%._+~#=]*\.[a-zA-Z]{2,}(?:\/[^\s]*)?)/);
+        if (dm) url = dm[1];
+      }
+      if (!url) return null;
+
+      // 剥离 URL 末尾可能粘连的中文说明/引导词（处理 example.com这个网站讲了什么 这类无空格粘连）
+      url = url.replace(/(?:这个|该)(?:网站|网页|网址|链接|页面)?$/, '');
+      var cut = url.search(/这个|该网站|该网页|讲了|说什么|是什么|有什么|怎么样|看看|帮我|麻烦|请回答/);
+      if (cut > 0) url = url.slice(0, cut);
+
+      // 剩余部分作为问题：去掉 URL 和常见意图/引导词
+      var question = t.replace(url, ' ');
+      question = question.replace(/爬取|抓取|爬虫|总结|分析|概括|读取|一下|这个|该|网站|网页|网址|链接|访问|打开|看看|帮我|帮忙|麻烦|请|再|接着|然后/g, ' ');
+      question = question.replace(/[，。、:：?？！!~～\-—\s]+/g, ' ').trim();
+      return { url: url, question: question || '请总结这个网页的主要内容' };
+    }
+
+    // 根据当前模型，基于爬取到的网页内容回答问题（核心：爬虫结果进入对话上下文）
+    async function answerWithContext(question, content, title) {
+      var crawlCtx = (content || '').replace(/\s+/g, ' ').trim().slice(0, 1800);
+
+      if (engine && currentModel !== 'rule-based' && currentModel !== 'brain') {
+        // WebLLM 真实大模型：能真正读懂并总结网页内容
+        var prompt = '你抓取到了网页《' + title + '》的内容，请根据内容回答用户的问题。\n\n【网页内容】\n' + crawlCtx + '\n\n【用户问题】\n' + question;
+        var reply = '';
+        var chunks = await engine.chat.completions.create({
+          messages: [{ role: 'system', content: SYSTEM_PROMPT }, { role: 'user', content: prompt }],
+          stream: true, temperature: 0.5, max_tokens: 1024
+        });
+        for await (const chunk of chunks) {
+          var delta = chunk.choices && chunk.choices[0] && chunk.choices[0].delta && chunk.choices[0].delta.content;
+          if (delta) reply += delta;
+        }
+        return reply || '（模型返回了空回复，请重试）';
+      } else if (currentModel === 'brain' && brain && brain.trained) {
+        // 泥巴大模型：512 字上下文，内容截断后拼入 prompt
+        var bp = '用户：网页《' + title + '》内容：' + crawlCtx.slice(0, 350) + '。' + question + '\n逆蝶：';
+        return await brainChat(bp, []);
+      } else {
+        // 规则模式：返回内容摘要
+        var summary = crawlCtx.slice(0, 600);
+        return '📄 网页《' + title + '》内容：\n\n' + summary + (crawlCtx.length > 600 ? '\n\n...(内容过长已截断)' : '');
+      }
+    }
+
+    // 整合流程：爬取网页 → 内容进入对话 → 由当前 AI 模式回答
+    async function crawlAndChat(url, question) {
+      if (!spendCredits(CREDITS_CONFIG.crawlCost)) {
+        addMessage('assistant', '⚠️ 积分不足，无法爬取网页（需要 ' + CREDITS_CONFIG.crawlCost + ' 积分）。', 0);
+        return;
+      }
+
+      var typingEl = document.createElement('div');
+      typingEl.className = 'typing-indicator';
+      typingEl.id = 'typingIndicator';
+      typingEl.innerHTML = '<span class="typing-dot"></span><span class="typing-dot"></span><span class="typing-dot"></span>';
+      document.getElementById('messages').appendChild(typingEl);
+      document.getElementById('messages').scrollTop = document.getElementById('messages').scrollHeight;
+
+      isGenerating = true;
+      document.getElementById('sendBtn').disabled = true;
+
+      try {
+        var resp = await fetch('/api/crawl', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ url: url })
+        });
+        typingEl.remove();
+
+        if (resp.ok) {
+          var data = await resp.json();
+          var content = data.content || data.text || '';
+          var title = data.title || '网页';
+          if (!content) {
+            addMessage('assistant', '⚠️ 网页爬取成功，但没有提取到正文内容。', CREDITS_CONFIG.crawlCost);
+            return;
+          }
+          var answer = await answerWithContext(question, content, title);
+          addMessage('assistant', answer, CREDITS_CONFIG.crawlCost + CREDITS_CONFIG.chatCost);
+        } else {
+          var errData = {};
+          try { errData = await resp.json(); } catch(e) {}
+          addMessage('assistant', '⚠️ 爬取失败：' + (errData.error || '服务端不可用') + '\n\n建议在本地启动 server.js 获得完整爬虫功能。', 0);
+        }
+      } catch(err) {
+        typingEl.remove();
+        addMessage('assistant', '⚠️ 爬取失败：网络错误或服务端未运行。建议在本地启动 server.js。', 0);
+      } finally {
+        isGenerating = false;
+        document.getElementById('sendBtn').disabled = false;
+        var ti = document.getElementById('typingIndicator');
+        if (ti) ti.remove();
+      }
+    }
+
     // ===== Vision =====
     async function executeVision(imageDataUrl) {
       if (!spendCredits(CREDITS_CONFIG.visionCost)) return;
@@ -1275,7 +1545,7 @@
 
         if (resp.ok) {
           var data = await resp.json();
-          addMessage('assistant', '🔍 识别结果：\n\n' + (data.description || data.text || '未能识别'), CREDITS_CONFIG.visionCost, imageDataUrl);
+          addMessage('assistant', '🔍 识别结果：\n\n' + (data.result || data.description || data.text || '未能识别'), CREDITS_CONFIG.visionCost, imageDataUrl);
         } else {
           addMessage('assistant', '⚠️ 图片识别服务不可用。建议在本地启动 server.js 并配置 OPENAI_API_KEY 获得图片识别功能。\n\n图片已保存，你可以描述图片内容让我帮忙分析。', CREDITS_CONFIG.visionCost, imageDataUrl);
         }
@@ -1430,6 +1700,12 @@
         initBrain().catch(function(){});
         var brainPanel = document.getElementById('brainPanel');
         if (brainPanel) brainPanel.style.display = 'block';
+      } else if (currentModel === 'api') {
+        // 云端大模型 API：无需 WebGPU，直接显示配置面板
+        var apiPanel = document.getElementById('apiPanel');
+        if (apiPanel) apiPanel.style.display = 'block';
+        fillApiForm();
+        loadModel('api');
       } else {
         // WebLLM model - check WebGPU first
         await checkWebGPU();

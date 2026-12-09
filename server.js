@@ -207,7 +207,15 @@ async function callLLM(message, history, apiKey, apiBase, model, res) {
   });
 
   if (!response.ok) {
-    throw new Error(`LLM API returned ${response.status}`);
+    // 读取云端返回的错误详情（如 401 无效 Key、429 限流、402 余额不足）
+    let detail = "";
+    try {
+      detail = await response.text();
+      if (detail.length > 300) detail = detail.slice(0, 300);
+    } catch {}
+    const err = new Error(`LLM API ${response.status}${detail ? "：" + detail : ""}`);
+    err.statusCode = response.status;
+    throw err;
   }
 
   if (!response.body) {
@@ -571,7 +579,7 @@ const server = http.createServer(async (req, res) => {
         return;
       }
 
-      const { message, history } = parsed;
+      const { message, history, apiKey: reqKey, apiBase: reqBase, model: reqModel } = parsed;
 
       if (!message || typeof message !== "string" || message.trim().length === 0) {
         res.writeHead(400, { "Content-Type": "application/json" });
@@ -587,9 +595,10 @@ const server = http.createServer(async (req, res) => {
 
       const sanitizedMessage = message.replace(/<script[^>]*>.*?<\/script>/gi, "");
 
-      const apiKey = process.env.OPENAI_API_KEY;
-      const apiBase = process.env.OPENAI_API_BASE || "https://api.openai.com/v1";
-      const model = process.env.OPENAI_MODEL || "gpt-3.5-turbo";
+      // API 配置优先级：请求体传入 > 环境变量。前端可让用户自行配置豆包/DeepSeek/通义等 OpenAI 兼容服务
+      const apiKey = reqKey || process.env.OPENAI_API_KEY;
+      const apiBase = reqBase || process.env.OPENAI_API_BASE || "https://api.openai.com/v1";
+      const model = reqModel || process.env.OPENAI_MODEL || "gpt-3.5-turbo";
 
       res.writeHead(200, {
         "Content-Type": "text/plain; charset=utf-8",
@@ -602,8 +611,14 @@ const server = http.createServer(async (req, res) => {
           await callLLM(sanitizedMessage, history || [], apiKey, apiBase, model, res);
         } catch (error) {
           console.error("LLM API error:", error);
-          const reply = buildSmartReply(sanitizedMessage, history || []);
-          streamSmartReply(reply, res);
+          // 已配置 Key 但云端调用失败：返回明确诊断信息，而不是静默降级到演示模式
+          let hint = "⚠️ 云端大模型调用失败\n\n可能原因：\n1) API Key 无效或已过期\n2) Base URL 或模型名填写错误\n3) 账户余额不足 / 触发限流\n\n原始错误：";
+          let detail = (error && error.message) ? error.message : String(error);
+          if (error && error.statusCode) {
+            hint += "[" + error.statusCode + "] ";
+          }
+          try { res.write(hint + detail); } catch {}
+          try { res.end(); } catch {}
         }
       } else {
         const reply = buildSmartReply(sanitizedMessage, history || []);
